@@ -262,6 +262,9 @@
 <script>
 var APPS = [
 
+    // App hors App Store : "lien" et "icone" remplacent l'id
+    { name:'Ménage Dev', cat:'utilitaires', lien:'https://migapple.github.io/MenageDevApp/', icone:'https://migapple.github.io/MenageDevApp/icone.png' },
+
     { id:'6850077433', name:'Page Suivante', cat:'culture' },
 
     { id:'6838659638', name:'Canapé Ciné', cat:'culture' },
@@ -275,7 +278,6 @@ var APPS = [
    { id:'6812044055', name:'Piano for Kids', cat:'kids' },
    { id:'6812048568', name:'Bubbles for Kids', cat:'kids' },
    { id:'6813807264', name:'Kiki Match', cat:'kids' },
-   { id:'6768574161', name:'Tuiles Numeriques', cat:'jeux' },
    { id:'6813926243', name:'Lettres Rami', cat:'jeux' },
    { id:'6812248979', name:'Mots Reveles', cat:'jeux' },
    { id:'6814862033', name:'500 Questions', cat:'jeux' },
@@ -392,22 +394,33 @@ var CAT_CLASS = {
 var grid = document.getElementById('grid');
 var BADGE = 'https://tools.applemediaservices.com/api/badges/download-on-the-app-store/black/fr-fr';
 
-function loadIcon(numId, img) {
-  var cbName = 'itcb' + numId;
+// Icônes : une seule demande à Apple pour toutes les apps (l'API limite le nombre d'appels).
+var ICONS = {};
+var itcbCount = 0;
+
+function loadIcons(ids, country) {
+  for (var i = 0; i < ids.length; i += 150) requestIcons(ids.slice(i, i + 150), country);
+}
+
+function requestIcons(ids, country) {
+  var cbName = 'itcb' + (itcbCount++);
   window[cbName] = function(data) {
-    if (data.results && data.results.length > 0) {
-      img.src = data.results[0].artworkUrl60;
-    }
+    (data.results || []).forEach(function(app) {
+      if (ICONS[app.trackId] && app.artworkUrl100) ICONS[app.trackId].src = app.artworkUrl100;
+    });
+    // Apps absentes de la boutique française : second essai sur la boutique américaine.
+    var missing = ids.filter(function(id) { return !ICONS[id].src; });
+    if (country === 'fr' && missing.length) loadIcons(missing, 'us');
   };
   var s = document.createElement('script');
-  s.src = 'https://itunes.apple.com/lookup?id=' + numId + '&callback=' + cbName;
+  s.src = 'https://itunes.apple.com/lookup?id=' + ids.join(',') + '&country=' + country + '&callback=' + cbName;
   document.body.appendChild(s);
 }
 
 APPS.forEach(function(app) {
   var card = document.createElement('a');
   card.className = 'app-card';
-  card.href = 'https://apps.apple.com/app/id' + app.id;
+  card.href = app.lien || 'https://apps.apple.com/app/id' + app.id;
   card.target = '_blank';
   card.dataset.cat = app.cat;
 
@@ -424,18 +437,27 @@ APPS.forEach(function(app) {
 
   var badgeDiv = document.createElement('div');
   badgeDiv.className = 'app-badge';
-  var badgeImg = document.createElement('img');
-  badgeImg.src = BADGE;
-  badgeImg.alt = "Télécharger sur l'App Store";
-  badgeDiv.appendChild(badgeImg);
+  if (app.lien) {
+    var tag = document.createElement('span');
+    tag.className = 'cat-tag';
+    tag.textContent = 'Télécharger pour Mac';
+    tag.style.cssText = 'color:var(--text);border:1px solid var(--border2)';
+    badgeDiv.appendChild(tag);
+  } else {
+    var badgeImg = document.createElement('img');
+    badgeImg.src = BADGE;
+    badgeImg.alt = "Télécharger sur l'App Store";
+    badgeDiv.appendChild(badgeImg);
+  }
 
   card.appendChild(iconDiv);
   card.appendChild(info);
   card.appendChild(badgeDiv);
   grid.appendChild(card);
 
-  loadIcon(app.id, img);
+  if (app.icone) img.src = app.icone; else ICONS[app.id] = img;
 });
+loadIcons(Object.keys(ICONS), 'fr');
 
 // FILTERS
 var currentCat = 'all';
